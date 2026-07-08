@@ -93,7 +93,7 @@ Assumes **A's monitors are physically above B's**. Push the cursor to B's **top 
 cross to A's **bottom edge**; push to A's bottom edge to come back. Mouse and keyboard both
 follow. **Pause** is a failsafe ("return to B now"); **Ctrl+Pause** exits.
 
-### 4. Clipboard (text) sync
+### 4. Clipboard sync (text **and** files)
 
 ```powershell
 # Machine A:
@@ -103,8 +103,11 @@ powershell -ExecutionPolicy Bypass -File clip.ps1 -Listen
 powershell -ExecutionPolicy Bypass -File clip.ps1 -Server <IP-of-A>
 ```
 
-Copy text on one machine, paste on the other (~0.4s latency). Runs independently on its
-own port, so it doesn't interfere with the control scripts.
+Copy **text** on one machine, paste on the other (~0.4s latency). Copy **files** in
+Explorer (Ctrl+C) and paste them (Ctrl+V) on the other machine — the bytes are transferred
+and rebuilt into a real file-drop clipboard entry (written to a temp folder on the
+receiving side). Runs independently on its own port, so it doesn't interfere with the
+control scripts.
 
 ### 5. Auto-start at logon (no admin)
 
@@ -131,8 +134,11 @@ the *Windows PowerShell* processes in Task Manager.
 - **Edge-switch:** A sends its virtual-screen geometry on connect; B runs an on-A / on-B
   state machine, maps the X coordinate proportionally across multi-monitor desktops, and
   sends absolute positions.
-- **Clipboard:** both sides poll the clipboard, base64-encode the text (safe across
-  newlines), and send changes; the last value is remembered to avoid echo loops.
+- **Clipboard:** both sides poll the clipboard. Text is base64-encoded (safe across
+  newlines); files are sent as `name` + `size` + raw bytes over a binary-safe frame and
+  written to a temp folder on the receiver, then re-published as a `CF_HDROP` file-drop
+  list via `System.Windows.Forms.Clipboard`. A signature of the last value is remembered
+  to avoid echo loops.
 
 ## Limitations
 
@@ -141,13 +147,15 @@ the *Windows PowerShell* processes in Task Manager.
 - Traffic is **plaintext, unencrypted** — intended for a trusted LAN only.
 - Keyboard forwarding uses virtual-key codes; differing keyboard layouts between machines
   may map some characters differently.
-- Clipboard sync is **text only** (no files/images yet).
+- Clipboard file sync transfers **files only** (folders are skipped) and reads each file
+  fully into RAM; no images yet. Received files land in `%TEMP%\clipfiles_*` and aren't
+  auto-cleaned.
 - Multi-monitor edge crossing uses the whole virtual screen; monitors that aren't aligned
   along the shared edge may leave a "dead corner".
 
 ## Roadmap
 
-- Clipboard **file** copy/paste (`CF_HDROP` + byte transfer).
+- Clipboard folder support + auto-cleanup of received temp files.
 - Large-file streaming with resume + checksum.
 - Hide B's cursor while controlling A; per-monitor edge geometry.
 - Optional S3 fallback (outbound HTTPS 443 only) when the LAN is fully blocked.
